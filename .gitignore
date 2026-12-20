@@ -1,0 +1,10 @@
+.venv/
+__pycache__/
+*.py[cod]
+.env
+.env.*
+outputs/
+configLibrary/
+claude_desktop_config.json
+local-agent-mode-sessions/
+*.log

@@ -1,0 +1,307 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><title>Claude 桌面版接入第三方 API 与云端沙箱</title><style>
+:root{color-scheme:light;--ink:#152e37;--teal:#096555;--line:#d4e1df;--paper:#fff;--mist:#edf6f3}
+*{box-sizing:border-box}
+body{margin:0;background:#f4f7f7;color:var(--ink);font:16px/1.78 system-ui,"PingFang SC","Microsoft YaHei",sans-serif;overflow-wrap:anywhere}
+header{background:#12323b;color:white;border-bottom:4px solid #54c2a6}
+nav{max-width:960px;display:flex;align-items:center;flex-wrap:wrap;gap:12px 24px;margin:auto;padding:20px 24px}
+nav b{margin-right:auto;letter-spacing:.08em}
+nav a{color:white;text-decoration:none}
+nav a:hover,nav a:focus{text-decoration:underline}
+main{width:min(960px,96%);margin:24px auto}
+article{background:var(--paper);border:1px solid var(--line);border-radius:16px;padding:clamp(18px,5vw,56px);margin:0 0 24px;scroll-margin:15px}
+.eyebrow{color:var(--teal);font-size:13px;font-weight:700;letter-spacing:.12em}
+h1,h2,h3{line-height:1.4;text-wrap:balance}
+h1{font-size:clamp(26px,4vw,36px);letter-spacing:-.02em;margin:8px 0 20px}
+h2{font-size:clamp(22px,3vw,30px);margin:10px 0 20px}
+a{color:var(--teal);text-underline-offset:4px}
+code,pre{font: .93em/1.6 Consolas,"Microsoft YaHei",monospace}
+code{padding:.12em .25em;background:#edf3f4;border-radius:4px}
+pre{white-space:pre-wrap;background:#173740;color:#eefbff;border-radius:10px;padding:20px}
+pre code{padding:0;background:none}
+blockquote{margin:16px 0;padding:2px 18px;background:var(--mist);border-left:4px solid var(--teal)}
+table{width:100%;border-collapse:collapse;table-layout:auto;margin:20px 0;font-size:15px;line-height:1.65}
+th,td{padding:12px 14px;border:1px solid var(--line);vertical-align:top;text-align:left}
+th{background:var(--mist);color:#144c44}
+th:first-child{width:29%}h3{margin:28px 0 12px;font-size:18px}pre{overflow-wrap:anywhere}article:first-child{border-top:4px solid #24947b}td{min-width:0}@media(max-width:670px){table{table-layout:fixed}code{word-break:break-word}}
+li{margin:.45em 0}
+ul,ol{padding-left:1.4em}
+.back{display:block;margin-top:24px;font-size:14px}
+@media(max-width:600px){nav b{width:100%}nav{font-size:14px;gap:8px 16px}main{margin:10px auto}article{padding:16px}h2{font-size:19px}table{font-size:13px}td,th{padding:8px 5px}th:first-child{width:28%}}
+@media print{body{font-size:10.5pt;background:white}header,.back{display:none}main{margin:0;width:100%}article{margin:0;padding:0;border:none;break-before:page}article:first-child{break-before:auto}table{font-size:9pt}th,td{padding:6px}tr,pre,blockquote{break-inside:avoid}h1,h2{break-after:avoid}h1{font-size:19pt}h2{font-size:14pt;margin-top:18px}pre,code{background:none;color:inherit}}
+</style></head><body id="top"><header><nav aria-label="目录"><b>Claude 桌面版</b><a href="#requirements">01 接入条件</a><a href="#gateway">02 网关设置</a><a href="#sandbox">03 云端沙箱</a><a href="#preview">04 附件预览</a></nav></header><main><article id="overview"><div class="eyebrow">WINDOWS　/　配置手册</div><h1>Claude 桌面版接入第三方 API 与云端沙箱</h1>
+<p><strong>Windows · Python 3.11 · 沙箱连接器 2.1</strong></p>
+<p>只需聊天，完成第 1、2 节即可。需要运行 Python、生成文件，再配置第 3 节。希望文件直接出现在 Claude 的对话卡片和预览区，继续第 4 节。</p>
+</article><article id="requirements"><div class="eyebrow">准备资料</div><h2>1. 接入非 Claude 官方 API 需要什么</h2>
+<p>Claude 桌面版向网关发送 Anthropic Messages 格式的请求。实测链路为 <strong>Claude 桌面版 → 兼容网关 → OpenAI API</strong>。网关负责转换协议、认证上游请求和映射模型。</p>
+<p><strong>只有 OpenAI API Key 和 Responses API 地址，还缺少兼容网关。</strong> 这份包提供配置说明和沙箱连接器。聊天网关需另外准备，可以使用已经部署好的服务。</p>
+<h3>从网关取得的资料</h3>
+<table>
+<thead>
+<tr>
+<th>需要的数据</th>
+<th>本次使用的方式</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>网关根地址</td>
+<td>运行 Claude 的电脑可以访问的地址。保留网关要求的路径前缀，末尾不带 <code>/v1</code> 或 <code>/v1/messages</code></td>
+</tr>
+<tr>
+<td>认证方式</td>
+<td>静态密钥，使用 <code>Bearer</code> 认证</td>
+</tr>
+<tr>
+<td>网关客户端令牌</td>
+<td>网关签发给桌面客户端的密钥。它与网关调用上游服务的密钥分别保存</td>
+</tr>
+<tr>
+<td>模型列表</td>
+<td>网关通过 <code>GET /v1/models</code> 返回模型 ID。实测选择了 <code>gpt-6-astra</code>、<code>gpt-6-luna</code> 和 <code>gpt-6-sol</code></td>
+</tr>
+</tbody>
+</table>
+<p>网关须能处理 <code>POST /v1/messages</code>。这套配置还用到了流式响应、工具调用和模型自动发现。只有 OpenAI 格式接口的服务需要先完成协议适配。</p>
+<p><a href="https://claude.com/docs/third-party/claude-desktop/gateway">Claude 官方网关说明</a>面向 Claude 模型。本文记录的是在 Windows 桌面版通过兼容网关使用 GPT 模型的实测配置，其他版本或网关可能会过滤不同的模型。</p>
+<a class="back" href="#top">返回目录 ↑</a></article><article id="gateway"><div class="eyebrow">聊天模型</div><h2>2. 拿到字段后怎样配置 Claude</h2>
+<h3>打开连接设置</h3>
+<p>已使用第三方推理的窗口，从左下角账号菜单打开 <strong>Setup → Connection</strong>。首次设置时，按<a href="https://claude.com/docs/third-party/claude-desktop/in-app-configuration">应用内配置说明</a>，从登录页左上角菜单选择 <strong>Help → Troubleshooting → Enable Developer Mode</strong>，再选择 <strong>Developer → Configure Third-Party Inference</strong>。</p>
+<h3>配置文件在哪里</h3>
+<p><strong>聊天连接、聊天模型列表和沙箱配置分开管理。</strong> 只用聊天时，在 Claude 里填一次网关连接信息即可。模型菜单由网关响应生成，无需为每个聊天模型创建连接。</p>
+<p>在要配置的 Claude 窗口打开 <strong>Settings → Developer → Edit Config</strong>。打开的 <code>claude_desktop_config.json</code> 所在文件夹就是下表的「Claude 数据目录」。不同窗口可能使用不同目录，请以目标窗口打开的位置为准。「解压目录」指包含 <code>Start.html</code> 的文件夹。</p>
+<table>
+<thead>
+<tr>
+<th>要查的内容</th>
+<th>位置或来源</th>
+<th>如何修改</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>当前启用的连接</td>
+<td>Claude 数据目录下的 <code>configLibrary\_meta.json</code></td>
+<td>在 Setup 中选择并应用连接</td>
+</tr>
+<tr>
+<td>网关地址、凭据和发现开关</td>
+<td>Claude 数据目录下的 <code>configLibrary\&lt;配置ID&gt;.json</code></td>
+<td>在 Setup → Connection 中填写</td>
+</tr>
+<tr>
+<td>聊天模型 ID 和显示名</td>
+<td>网关的 <code>GET /v1/models</code> 响应</td>
+<td>由网关提供，Claude 自动发现</td>
+</tr>
+<tr>
+<td>MCP 服务及附件转存设置</td>
+<td>Claude 数据目录下的 <code>claude_desktop_config.json</code></td>
+<td>按第 3、4 节合并生成的服务条目</td>
+</tr>
+<tr>
+<td>沙箱执行模型</td>
+<td>解压目录下的 <code>sandbox\models.json</code></td>
+<td>编辑模型别名、ID 和用途</td>
+</tr>
+<tr>
+<td>沙箱 API 密钥</td>
+<td>Windows 用户环境变量 <code>OPENAI_API_KEY</code></td>
+<td>在用户环境变量中设置</td>
+</tr>
+</tbody>
+</table>
+<p>下文的 <code>&lt;…&gt;</code> 代表各设备或网关自己的值。<strong>请勿把示例整段覆盖到现有文件，也不要分享本机的配置库。</strong></p>
+<h3>对照填写</h3>
+<table>
+<thead>
+<tr>
+<th>Claude 界面字段</th>
+<th>填写或选择</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Inference provider</td>
+<td><code>Gateway</code></td>
+</tr>
+<tr>
+<td>Gateway base URL</td>
+<td>第 1 节取得的网关根地址。Claude 会追加 <code>/v1/messages</code></td>
+</tr>
+<tr>
+<td>Credential kind</td>
+<td><code>Static API key</code></td>
+</tr>
+<tr>
+<td>Gateway API key</td>
+<td>只填网关客户端令牌，不加引号或 <code>Bearer </code> 前缀</td>
+</tr>
+<tr>
+<td>Gateway auth scheme</td>
+<td><code>Bearer</code></td>
+</tr>
+<tr>
+<td>Models / Inference models</td>
+<td>清除手动填写的模型列表，留空</td>
+</tr>
+<tr>
+<td>Model discovery</td>
+<td>开启自动发现</td>
+</tr>
+</tbody>
+</table>
+<p>保存原有非敏感设置后，点击 <strong>Apply Changes</strong>，按提示保存并重启。打开新会话，点击输入框右下角的模型名，选择聊天模型并发送一条短消息。</p>
+<p><strong>重启后模型菜单为空时</strong>，先检查网关的 <code>GET /v1/models</code>。本次手动填写的 GPT 模型名称被客户端过滤。清空手工列表、开启自动发现并完全重启后，模型菜单恢复，Astra、Luna 和 Sol 都收到了正常回复。</p>
+<h3>如何从索引找到网关配置</h3>
+<p>先看 <code>configLibrary\_meta.json</code>。在 <code>entries</code> 中找到与 <code>appliedId</code> 相同的 <code>id</code>，即可核对当前连接的名称。下面只展示一个条目。</p>
+<pre><code class="language-json">{
+  &quot;appliedId&quot;: &quot;&lt;配置ID&gt;&quot;,
+  &quot;entries&quot;: [
+    {
+      &quot;id&quot;: &quot;&lt;配置ID&gt;&quot;,
+      &quot;name&quot;: &quot;&lt;配置名称&gt;&quot;
+    }
+  ]
+}
+</code></pre>
+<p>再用这个 ID 作为文件名，查看同一目录下的 <code>&lt;配置ID&gt;.json</code>。本次启用自动发现后，文件中有以下六个字段，手动列表字段 <code>inferenceModels</code> 已省略。</p>
+<pre><code class="language-json">{
+  &quot;inferenceProvider&quot;: &quot;gateway&quot;,
+  &quot;inferenceCredentialKind&quot;: &quot;static&quot;,
+  &quot;inferenceGatewayBaseUrl&quot;: &quot;&lt;网关根地址&gt;&quot;,
+  &quot;inferenceGatewayApiKey&quot;: &quot;&lt;由客户端保存的网关凭据&gt;&quot;,
+  &quot;inferenceGatewayAuthScheme&quot;: &quot;bearer&quot;,
+  &quot;modelDiscoveryEnabled&quot;: true
+}
+</code></pre>
+<p>网关凭据通过界面输入，由 Claude 保存。客户端可能使用设备的安全存储保护凭据。换设备时请在新设备上重新填写连接信息。</p>
+<h3>聊天模型列表来自哪里</h3>
+<p>开启自动发现后，Claude 向网关请求 <code>GET /v1/models</code>。下例只保留两个模型和分页字段，模型名与 ID 均为示意值。</p>
+<pre><code class="language-json">{
+  &quot;data&quot;: [
+    { &quot;id&quot;: &quot;model-a&quot;, &quot;display_name&quot;: &quot;模型 A&quot;, &quot;type&quot;: &quot;model&quot; },
+    { &quot;id&quot;: &quot;model-b&quot;, &quot;display_name&quot;: &quot;模型 B&quot;, &quot;type&quot;: &quot;model&quot; }
+  ],
+  &quot;first_id&quot;: &quot;model-a&quot;,
+  &quot;last_id&quot;: &quot;model-b&quot;,
+  &quot;has_more&quot;: false
+}
+</code></pre>
+<p><code>id</code> 用于发起请求，<code>display_name</code> 用于界面展示。核对网关映射时看 <code>id</code>。这份响应无需写进连接配置或沙箱模型文件。</p>
+<a class="back" href="#top">返回目录 ↑</a></article><article id="sandbox"><div class="eyebrow">计算工具</div><h2>3. 配置云端沙箱（可选）</h2>
+<h3>准备独立的 API 凭据</h3>
+<p>沙箱连接器通过 OpenAI Responses API 调用 Hosted Shell，每次任务新建一个 1 GB 容器。网关客户端令牌只用于第 2 节。运行沙箱还需要有模型和容器访问权限的 OpenAI API Key。</p>
+<p>在 Windows 搜索“编辑账户的环境变量”，在<strong>用户变量</strong>中新建或核对 <code>OPENAI_API_KEY</code>。保存后重新打开 PowerShell。不要把密钥写入 <code>models.json</code>、聊天消息或分享包。</p>
+<h3>安装和离线检查</h3>
+<p>先完整解压 ZIP，进入含有 <code>README.md</code> 和 <code>sandbox</code> 文件夹的目录，在这里打开 PowerShell。下面的命令按顺序执行，后续命令均在 <code>sandbox</code> 目录内运行。</p>
+<pre><code class="language-powershell">Set-Location -LiteralPath .\sandbox
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -I test_offline.py
+.\.venv\Scripts\python.exe -I sandbox.py --models
+.\.venv\Scripts\python.exe -I desktop.py --check
+</code></pre>
+<p>离线测试通过时显示 <code>OK</code>。<code>--models</code> 列出三个模型，<code>--check</code> 检查本地设置，不会创建容器或验证上游账号权限。</p>
+<h3>生成并合并 MCP 配置</h3>
+<p>只需下载文件到归档目录时，执行下方命令。<strong>同时需要原生预览时，直接使用第 4 节的带参数命令，配置只需合并一次。</strong></p>
+<pre><code class="language-powershell">.\.venv\Scripts\python.exe -I desktop.py --config
+</code></pre>
+<ol>
+<li>在目标 Claude 窗口打开 <strong>Settings → Developer → Edit Config</strong>，定位正在使用的 <code>claude_desktop_config.json</code>。参见 <a href="https://modelcontextprotocol.io/docs/develop/connect-local-servers">MCP 本地服务配置</a>。</li>
+<li>备份该文件，再从 <strong>File → Exit</strong> 完全退出 Claude。配置文件为空或只有 <code>{}</code> 时使用命令输出的完整 JSON。已有其他设置但没有 <code>mcpServers</code> 时，添加输出中的 <code>mcpServers</code> 字段。已有 <code>mcpServers</code> 时，只合并其中的 <code>openai-sandbox</code> 条目，保留其他服务和设置。已有同名条目时替换该条目，避免重复。</li>
+<li>保存 JSON，重新启动 Claude，在新会话中确认工具 <code>run_openai_sandbox</code> 可用。命令输出含当前设备的路径，只供本机使用。</li>
+</ol>
+<p>包内的 <code>desktop.py</code> 根据解压位置生成 <code>command</code> 和 <code>args</code>，不会修改客户端文件。运行时若父进程没有传入密钥，它会读取当前 Windows 用户的 <code>OPENAI_API_KEY</code>。这一步解决了桌面启动器清空环境变量后连接器拿不到凭据的问题。</p>
+<h3>合并后的桌面配置</h3>
+<p>下面节选自 <code>claude_desktop_config.json</code> 的结构，展示<strong>已启用附件预览</strong>的情况。实际路径由命令生成。</p>
+<pre><code class="language-json">{
+  &quot;deploymentMode&quot;: &quot;3p&quot;,
+  &quot;mcpServers&quot;: {
+    &quot;openai-sandbox&quot;: {
+      &quot;command&quot;: &quot;&lt;虚拟环境中 python.exe 的绝对路径&gt;&quot;,
+      &quot;args&quot;: [&quot;-I&quot;, &quot;-X&quot;, &quot;utf8&quot;, &quot;&lt;desktop.py 的绝对路径&gt;&quot;, &quot;--stdio&quot;],
+      &quot;env&quot;: {
+        &quot;OPENAI_SANDBOX_SESSION_ROOT&quot;: &quot;&lt;local-agent-mode-sessions 的绝对路径&gt;&quot;
+      }
+    }
+  }
+}
+</code></pre>
+<p><code>deploymentMode</code> 是本次桌面端已有的设置，保留原值即可。<code>desktop.py --config</code> 只输出 <code>mcpServers</code> 配置。默认生成的服务条目只有 <code>command</code> 和 <code>args</code>，加上第 4 节的 <code>--session-root</code> 后才会包含上述 <code>env</code>。预览设置和沙箱服务在同一条目中，无需新增服务或文件。</p>
+<h3>选择执行模型</h3>
+<table>
+<thead>
+<tr>
+<th>调用别名</th>
+<th>模型 ID</th>
+<th>已完成的测试</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>fast</code></td>
+<td><code>gpt-6-luna</code></td>
+<td>平方和、TXT 和 CSV 文件生成</td>
+</tr>
+<tr>
+<td><code>balanced</code></td>
+<td><code>gpt-6-sol</code></td>
+<td>平方和计算</td>
+</tr>
+<tr>
+<td><code>deep</code></td>
+<td><code>gpt-6-astra</code></td>
+<td>平方和计算</td>
+</tr>
+</tbody>
+</table>
+<p><a href="sandbox/models.json">sandbox/models.json</a> 的顶层键是工具调用时选用的别名。每项的 <code>id</code> 指定沙箱实际请求的模型，<code>use_for</code> 描述适合的任务。包内配置如下。</p>
+<pre><code class="language-json">{
+  &quot;fast&quot;: {
+    &quot;id&quot;: &quot;gpt-6-luna&quot;,
+    &quot;use_for&quot;: &quot;Small, well-defined computations, short code checks and simple data transformations.&quot;
+  },
+  &quot;balanced&quot;: {
+    &quot;id&quot;: &quot;gpt-6-sol&quot;,
+    &quot;use_for&quot;: &quot;General programming, data analysis, simulations and multi-step file generation.&quot;
+  },
+  &quot;deep&quot;: {
+    &quot;id&quot;: &quot;gpt-6-astra&quot;,
+    &quot;use_for&quot;: &quot;Complex numerical reasoning, advanced algorithms and difficult debugging requiring careful verification.&quot;
+  }
+}
+</code></pre>
+<p>连接器要求至少两个不同的模型 ID。客户端根据用途说明选择执行模型，也可以在任务中点名。三次分别计算 1 到 1234 的平方和，API 回执中的模型 ID 与请求一致，结果均为 627121885。</p>
+<p>实际调用会发送任务文本并产生费用。授权前检查任务和模型，选择 <strong>Allow once</strong> 只同意该次调用。每次调用完成后，连接器请求删除容器。下载原件默认保存在解压目录下的 <code>sandbox\outputs\&lt;任务编号&gt;\</code> 中，同一目录的 <code>_receipt.json</code> 记录该次任务结果。</p>
+<a class="back" href="#top">返回目录 ↑</a></article><article id="preview"><div class="eyebrow">原生附件</div><h2>4. 修复 Claude 原生附件预览</h2>
+<h3>下载成功，为什么没有附件卡片</h3>
+<p>沙箱把生成文件写到云端的 <code>/mnt/data</code>，连接器下载到本机归档目录。Claude 的 <code>present_files</code> 需要当前会话能访问的文件。直接把归档相对路径交给它，就会出现“找不到文件”。</p>
+<p>本包的修复方式是<strong>保留下载原件，自动向当前会话的 outputs 目录写入副本，再让 Claude 展示副本</strong>。</p>
+<h3>找到会话根目录</h3>
+<ol>
+<li>在目标 Claude 窗口新建一个未挂载项目的会话，发送一条普通消息，让客户端创建会话目录。</li>
+<li>从第 2 节定位到的 Claude 数据目录，找到 <code>local-agent-mode-sessions</code> 文件夹。实测的输出目录结构如下。三段标识各由八个十六进制字符组成。</li>
+</ol>
+<pre><code class="language-text">local-agent-mode-sessions    ← 复制这一层文件夹的完整路径
+└─ 第一段标识
+   └─ 第二段标识
+      └─ 第三段标识
+         └─ outputs          ← 当前会话接收副本的位置
+</code></pre>
+<p>根目录应停在 <code>local-agent-mode-sessions</code> 这一层。不要填某次会话的 <code>outputs</code>，也不要填沙箱的下载归档目录。</p>
+<h3>生成带预览的配置</h3>
+<p>在第 3 节的 PowerShell 窗口中逐行执行下方命令。按提示粘贴刚才的文件夹路径，不带引号。</p>
+<pre><code class="language-powershell">$sessionRoot = Read-Host 'local-agent-mode-sessions'
+.\.venv\Scripts\python.exe -I desktop.py --check --session-root &quot;$sessionRoot&quot;
+.\.venv\Scripts\python.exe -I desktop.py --config --session-root &quot;$sessionRoot&quot;
+</code></pre>
+<p>检查输出中是否包含 <code>Session attachment export enabled</code>。只将最后一条命令输出的 JSON 按第 3 节合并。该条目在 <code>env</code> 中设置 <code>OPENAI_SANDBOX_SESSION_ROOT</code>。完全重启桌面端后，工具会增加 <code>session_key</code> 参数。</p>
+<p>Claude 从当前工作目录提取三段标识，连接器据此定位会话并校验下载文件的 SHA-256。副本名称带随机后缀，工具返回 <code>preview_name</code>。Claude 再用会话输出目录和该文件名拼出完整路径，调用 <code>present_files</code>。会话标识由客户端提供，授权时请核对目标会话。</p>
+<h3>用两份文件验证</h3>
+<blockquote>
+<p>请用 run_openai_sandbox 的 fast 模型实际运行一次 Python，生成两份可下载文件。squares.csv 包含 n 和 square 两列以及 1 到 5 的平方，total.txt 只写这五个平方之和。只用这次生成的数据，不联网，不要重复调用。</p>
+</blockquote>
+<p>实测中一次调用生成了两张原生附件卡片。CSV 显示五行平方数，TXT 显示 55。两份副本与原件的哈希一致，任务回执中 <code>preview_status</code> 为 <code>copied</code>，<code>released</code> 为 <code>true</code>。</p>
+<p>如果已经转存但没有卡片，可直接在同一会话请 Claude 用 <code>present_files</code> 展示 <code>outputs</code> 下对应的副本，无需重新运行沙箱。</p>
+<p><strong>再次分享时请使用原始 ZIP。</strong> 安装后的目录可能含虚拟环境、个人路径、生成文件和回执。</p>
+<a class="back" href="#top">返回目录 ↑</a></article></main></body></html>

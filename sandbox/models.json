@@ -1,0 +1,14 @@
+{
+  "fast": {
+    "id": "gpt-6-luna",
+    "use_for": "Small, well-defined computations, short code checks and simple data transformations."
+  },
+  "balanced": {
+    "id": "gpt-6-sol",
+    "use_for": "General programming, data analysis, simulations and multi-step file generation."
+  },
+  "deep": {
+    "id": "gpt-6-astra",
+    "use_for": "Complex numerical reasoning, advanced algorithms and difficult debugging requiring careful verification."
+  }
+}
